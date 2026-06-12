@@ -30,16 +30,11 @@ function Home() {
   return (
     <main className="landing">
       <section className="hero">
-        <p className="eyebrow">SCREEN SHARE</p>
-        <h1>見せたい画面を、<br />そのまま共有。</h1>
-        <p className="lead">アカウント不要。秘密のURLを共有するだけで、最大30人まで参加できます。</p>
+        <h1>画面共有</h1>
         <button className="primary large" onClick={() => void create()} disabled={creating}>
-          {creating ? "作成中..." : "ルームを作る"}
+          {creating ? "作成中" : "ルームを作成"}
         </button>
-        {error && <p className="error">{error}</p>}
-      </section>
-      <section className="feature-strip">
-        <span>最大4画面を同時共有</span><span>音声・カメラなし</span><span>空室後5分で自動終了</span>
+        {error && <p className="error" role="alert">{error}</p>}
       </section>
     </main>
   );
@@ -128,16 +123,16 @@ function Room({ token }: { token: string }) {
     return (
       <main className="join-page">
         <section className="join-card">
-          <p className="eyebrow">PRIVATE ROOM</p>
-          <h1>画面共有に参加</h1>
+          <h1>画面共有</h1>
+          <p className="page-description">表示名を入力して参加してください。</p>
           <label>表示名
             <input value={name} maxLength={LIMITS.displayNameLength} autoFocus onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => event.key === "Enter" && void join()} placeholder="例: Sora" />
+              onKeyDown={(event) => event.key === "Enter" && void join()} autoComplete="name" />
           </label>
           <button className="primary" disabled={busy || !name.trim()} onClick={() => void join()}>
-            {busy ? "接続中..." : "参加する"}
+            {busy ? "接続中" : "参加"}
           </button>
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
         </section>
       </main>
     );
@@ -146,19 +141,19 @@ function Room({ token }: { token: string }) {
   return (
     <main className="room">
       <header className="room-header">
-        <div><p className="eyebrow">LIVE ROOM</p><strong>画面共有</strong></div>
+        <h1>画面共有</h1>
         <div className="header-actions">
-          <span className="count">{snapshot.participants.length} / {LIMITS.maxParticipants} 人</span>
+          <span className="count">参加者 {snapshot.participants.length}人</span>
           <button className={sharing ? "danger" : "primary"} onClick={() => void toggleShare()} disabled={busy || (!sharing && snapshot.shares.length >= LIMITS.maxScreenShares)}>
             {sharing ? "共有を停止" : "画面を共有"}
           </button>
         </div>
       </header>
-      {error && <div className="toast" onClick={() => setError("")}>{error}</div>}
+      {error && <div className="toast" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="通知を閉じる">閉じる</button></div>}
       <div className="room-body">
         <section className={`stage ${focused ? "focused" : ""}`}>
           {visibleShares.length === 0 ? (
-            <div className="empty-state"><div className="screen-icon" /><h2>共有中の画面はありません</h2><p>「画面を共有」からウィンドウやタブを選択してください。</p></div>
+            <div className="empty-state"><div className="screen-icon" aria-hidden="true" /><h2>共有中の画面はありません</h2></div>
           ) : (
             <div className="share-grid">
               {visibleShares.map((share) => <ShareVideo key={share.producerId} share={share} focused={focused === share.producerId} onFocus={chooseFocus} />)}
@@ -191,5 +186,5 @@ function ShareVideo({ share, focused, onFocus }: { share: RemoteShare; focused: 
 }
 
 function Centered({ message, home = false }: { message: string; home?: boolean }) {
-  return <main className="join-page"><section className="join-card"><h1>{message}</h1>{home && <a className="primary link-button" href="/">トップへ戻る</a>}</section></main>;
+  return <main className="join-page"><section className="join-card status-card"><h1>画面共有</h1><p role={home ? "alert" : "status"}>{message}</p>{home && <a className="primary link-button" href="/">ホームへ戻る</a>}</section></main>;
 }
