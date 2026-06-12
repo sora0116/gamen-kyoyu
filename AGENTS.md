@@ -106,6 +106,15 @@ current `20000-20100` default was chosen for that reason.
   keyboard activity reveals them.
 - Fullscreen applies to an individual share tile via the browser Fullscreen
   API. Keep state synchronized with `fullscreenchange` so Esc works correctly.
+- A room has at most one shared pointer. Only participants who are not currently
+  sharing may place or drag it on another participant's share.
+- Pointer coordinates are normalized to the visible video content, excluding
+  `object-fit: contain` letterboxing. Preserve this mapping across grid, focused,
+  fullscreen, and publisher-preview layouts.
+- Pointer updates are limited to 20 per second by the server, expire after five
+  seconds, and are cleared when the target share or operator disappears.
+- Publishers see pointers in a separate local preview window. The pointer is
+  not drawn onto the operating system's captured screen.
 
 ## Verification
 

@@ -17,6 +17,15 @@ export type Share = {
   displayName: string;
 };
 
+export type SharedPointer = {
+  producerId: string;
+  participantId: string;
+  displayName: string;
+  x: number;
+  y: number;
+  expiresAt: string;
+};
+
 export type RoomSnapshot = {
   participants: Participant[];
   shares: Share[];
@@ -45,7 +54,9 @@ export type ClientRequest =
       data: { transportId: string; producerId: string; rtpCapabilities: unknown };
     }
   | { action: "consumer.resume"; data: { consumerId: string } }
-  | { action: "consumer.layers"; data: { consumerId: string; spatialLayer: number } };
+  | { action: "consumer.layers"; data: { consumerId: string; spatialLayer: number } }
+  | { action: "pointer.set"; data: { producerId: string; x: number; y: number } }
+  | { action: "pointer.clear"; data: Record<string, never> };
 
 export type ServerResponse =
   | { type: "response"; requestId: string; ok: true; data?: unknown }
@@ -57,6 +68,8 @@ export type ServerEvent =
   | { type: "event"; event: "participant.left"; data: { participantId: string } }
   | { type: "event"; event: "share.started"; data: Share }
   | { type: "event"; event: "share.stopped"; data: { producerId: string; participantId: string } }
+  | { type: "event"; event: "pointer.updated"; data: SharedPointer }
+  | { type: "event"; event: "pointer.cleared"; data: Record<string, never> }
   | { type: "event"; event: "room.closed"; data: Record<string, never> };
 
 export type WireClientMessage = ClientRequest & { requestId: string };

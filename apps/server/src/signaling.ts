@@ -2,10 +2,17 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Worker, DtlsParameters, MediaKind, RtpCapabilities, RtpParameters } from "mediasoup/types";
 import { WebSocket, WebSocketServer } from "ws";
-import { LIMITS, type WireClientMessage, type WireServerMessage } from "@gamen-kyoyu/shared";
+import {
+  LIMITS,
+  type ServerEvent,
+  type SharedPointer,
+  type WireClientMessage,
+  type WireServerMessage,
+} from "@gamen-kyoyu/shared";
 import { config } from "./config.js";
 import { AppError } from "./errors.js";
 import { MediaRoom, type MediaEvent } from "./media.js";
+import { assertPointerPlacement, RoomPointerState } from "./pointer-state.js";
 import { RoomStore } from "./room-store.js";
 
 type Session = {
@@ -14,12 +21,14 @@ type Session = {
   socket: WebSocket;
   room?: MediaRoom;
   joined: boolean;
+  lastPointerAt: number;
 };
 
 export class SignalingServer {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   private readonly rooms = new Map<string, MediaRoom>();
   private readonly sessions = new Set<Session>();
+  private readonly pointers = new Map<string, RoomPointerState>();
 
   constructor(
     private readonly worker: Worker,
@@ -58,10 +67,12 @@ export class SignalingServer {
     }
     room.close();
     this.rooms.delete(token);
+    this.clearPointer(token);
+    this.pointers.delete(token);
   }
 
   private accept(socket: WebSocket, token: string): void {
-    const session: Session = { id: randomUUID(), token, socket, joined: false };
+    const session: Session = { id: randomUUID(), token, socket, joined: false, lastPointerAt: 0 };
     this.sessions.add(session);
     socket.on("message", (raw) => void this.onMessage(session, raw.toString()));
     socket.on("close", () => this.onClose(session));
@@ -95,7 +106,12 @@ export class SignalingServer {
       session.room = room;
       session.joined = true;
       this.roomStore.markOccupied(session.token);
-      return { participantId: session.id, routerRtpCapabilities: room.router.rtpCapabilities, snapshot };
+      return {
+        participantId: session.id,
+        routerRtpCapabilities: room.router.rtpCapabilities,
+        snapshot,
+        pointer: this.pointers.get(session.token)?.value,
+      };
     }
 
     const room = session.room;
@@ -118,6 +134,9 @@ export class SignalingServer {
           message.data.rtpParameters as RtpParameters,
           message.data.appData,
         );
+        if (this.pointers.get(session.token)?.value?.participantId === session.id) {
+          this.clearPointer(session.token);
+        }
         return { producerId: producer.id };
       }
       case "producer.close":
@@ -145,34 +164,89 @@ export class SignalingServer {
       case "consumer.layers":
         await room.setConsumerLayer(session.id, message.data.consumerId, message.data.spatialLayer);
         return {};
+      case "pointer.set":
+        this.setPointer(session, room, message.data.producerId, message.data.x, message.data.y);
+        return {};
+      case "pointer.clear":
+        if (this.pointers.get(session.token)?.value?.participantId === session.id) {
+          this.clearPointer(session.token);
+        }
+        return {};
     }
   }
 
   private async getOrCreateRoom(token: string): Promise<MediaRoom> {
     const existing = this.rooms.get(token);
     if (existing) return existing;
-    const room = await MediaRoom.create(this.worker, token, (message, exceptPeerId) =>
-      this.broadcast(token, message, exceptPeerId),
-    );
+    const room = await MediaRoom.create(this.worker, token, (message, exceptPeerId) => {
+      if (
+        message.event === "share.stopped" &&
+        this.pointers.get(token)?.value?.producerId === message.data.producerId
+      ) {
+        this.clearPointer(token);
+      }
+      this.broadcast(token, { type: "event", ...message }, exceptPeerId);
+    });
     this.rooms.set(token, room);
     return room;
   }
 
-  private broadcast(token: string, message: MediaEvent, exceptPeerId?: string): void {
+  private broadcast(token: string, message: ServerEvent, exceptPeerId?: string): void {
     for (const session of this.sessions) {
       if (session.token === token && session.joined && session.id !== exceptPeerId) {
-        this.send(session.socket, { type: "event", ...message });
+        this.send(session.socket, message);
       }
     }
   }
 
   private onClose(session: Session): void {
     this.sessions.delete(session);
+    if (this.pointers.get(session.token)?.value?.participantId === session.id) {
+      this.clearPointer(session.token);
+    }
     session.room?.removePeer(session.id);
     if (session.room && session.room.peers.size === 0) this.roomStore.markEmpty(session.token);
   }
 
   private send(socket: WebSocket, message: WireServerMessage): void {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  }
+
+  private setPointer(session: Session, room: MediaRoom, producerId: string, x: number, y: number): void {
+    const now = Date.now();
+    if (now - session.lastPointerAt < 50) throw new AppError("ポインタの更新が速すぎます。", 429);
+    session.lastPointerAt = now;
+    const producerOwner = room.getProducerOwner(producerId);
+    const participant = assertPointerPlacement({
+      x,
+      y,
+      participant: room.getParticipant(session.id),
+      producerOwner,
+    });
+
+    const value: Omit<SharedPointer, "expiresAt"> = {
+      producerId,
+      participantId: session.id,
+      displayName: participant.displayName,
+      x,
+      y,
+    };
+    this.pointerState(session.token).update(value, now);
+  }
+
+  private clearPointer(token: string): void {
+    this.pointers.get(token)?.clear();
+  }
+
+  private pointerState(token: string): RoomPointerState {
+    let state = this.pointers.get(token);
+    if (!state) {
+      state = new RoomPointerState(
+        (pointer) => this.broadcast(token, { type: "event", event: "pointer.updated", data: pointer }),
+        () => this.broadcast(token, { type: "event", event: "pointer.cleared", data: {} }),
+      );
+      this.pointers.set(token, state);
+    }
+    return state;
   }
 }

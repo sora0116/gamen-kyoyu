@@ -10,12 +10,18 @@ import type {
   RoomSnapshot,
   ServerEvent,
   Share,
+  SharedPointer,
   TransportOptions,
   WireServerMessage,
 } from "@gamen-kyoyu/shared";
 
 export type RemoteShare = Share & {
   consumerId: string;
+  stream: MediaStream;
+};
+
+export type LocalShare = {
+  producerId: string;
   stream: MediaStream;
 };
 
@@ -26,6 +32,7 @@ type Listeners = {
   error: (message: string) => void;
   closed: () => void;
   localShareStopped: () => void;
+  pointerUpdated: (pointer: SharedPointer | null) => void;
 };
 
 export class RoomClient {
@@ -38,6 +45,9 @@ export class RoomClient {
   private readonly pending = new Map<string, { resolve: (data: unknown) => void; reject: (error: Error) => void }>();
   private snapshot: RoomSnapshot = { participants: [], shares: [] };
   private participantId = "";
+  private pointerTimer?: number;
+  private pendingPointer?: { producerId: string; x: number; y: number };
+  private lastPointerSentAt = 0;
 
   constructor(
     private readonly token: string,
@@ -63,6 +73,7 @@ export class RoomClient {
       participantId: string;
       routerRtpCapabilities: Parameters<DeviceType["load"]>[0]["routerRtpCapabilities"];
       snapshot: RoomSnapshot;
+      pointer?: SharedPointer;
     }>("join", { displayName });
     this.participantId = joined.participantId;
     this.snapshot = joined.snapshot;
@@ -70,11 +81,12 @@ export class RoomClient {
     await this.device.load({ routerRtpCapabilities: joined.routerRtpCapabilities });
     this.recvTransport = await this.createTransport("recv");
     this.listeners.snapshot(this.snapshot);
+    this.listeners.pointerUpdated(joined.pointer ?? null);
     await Promise.all(this.snapshot.shares.filter((share) => share.participantId !== this.participantId).map((share) => this.consume(share)));
   }
 
-  async startSharing(): Promise<void> {
-    if (this.producer) return;
+  async startSharing(): Promise<LocalShare> {
+    if (this.producer) throw new Error("すでに画面を共有しています。");
     if (!this.device?.canProduce("video")) throw new Error("このブラウザでは画面共有を開始できません。");
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: 15, max: 30 } },
@@ -95,10 +107,34 @@ export class RoomClient {
         appData: { source: "screen" },
       });
       track.addEventListener("ended", () => void this.stopSharing(), { once: true });
+      return { producerId: this.producer.id, stream };
     } catch (error) {
       track.stop();
       throw error;
     }
+  }
+
+  updatePointer(producerId: string, x: number, y: number): void {
+    this.pendingPointer = { producerId, x, y };
+    const wait = Math.max(0, 60 - (performance.now() - this.lastPointerSentAt));
+    if (this.pointerTimer !== undefined) return;
+    this.pointerTimer = window.setTimeout(() => {
+      this.pointerTimer = undefined;
+      const pointer = this.pendingPointer;
+      this.pendingPointer = undefined;
+      if (!pointer) return;
+      this.lastPointerSentAt = performance.now();
+      void this.request("pointer.set", pointer).catch((error) => this.listeners.error(this.errorMessage(error)));
+    }, wait);
+  }
+
+  clearPointer(): void {
+    this.pendingPointer = undefined;
+    if (this.pointerTimer !== undefined) {
+      window.clearTimeout(this.pointerTimer);
+      this.pointerTimer = undefined;
+    }
+    void this.request("pointer.clear", {}).catch(() => undefined);
   }
 
   async stopSharing(): Promise<void> {
@@ -123,6 +159,7 @@ export class RoomClient {
   }
 
   close(): void {
+    if (this.pointerTimer !== undefined) window.clearTimeout(this.pointerTimer);
     void this.stopSharing();
     for (const consumer of this.consumers.values()) consumer.close();
     this.recvTransport?.close();
@@ -219,6 +256,12 @@ export class RoomClient {
         this.listeners.snapshot({ ...this.snapshot, participants: [...this.snapshot.participants], shares: [...this.snapshot.shares] });
         break;
       }
+      case "pointer.updated":
+        this.listeners.pointerUpdated(message.data);
+        break;
+      case "pointer.cleared":
+        this.listeners.pointerUpdated(null);
+        break;
       case "room.snapshot":
         this.snapshot = message.data;
         this.listeners.snapshot(message.data);

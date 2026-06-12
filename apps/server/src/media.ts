@@ -206,6 +206,18 @@ export class MediaRoom {
     };
   }
 
+  getParticipant(peerId: string): Participant | undefined {
+    const peer = this.peers.get(peerId);
+    return peer ? this.toParticipant(peer) : undefined;
+  }
+
+  getProducerOwner(producerId: string): string | undefined {
+    for (const peer of this.peers.values()) {
+      if (peer.producers.has(producerId)) return peer.id;
+    }
+    return undefined;
+  }
+
   close(): void {
     for (const peerId of [...this.peers.keys()]) this.removePeer(peerId);
     this.router.close();
