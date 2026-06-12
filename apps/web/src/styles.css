@@ -291,6 +291,19 @@ a:focus-visible {
   display: block;
 }
 
+.share-tile:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+  background: #000000;
+}
+
+.share-tile:fullscreen video {
+  width: 100vw;
+  height: 100vh;
+}
+
 .tile-label {
   position: absolute;
   right: 12px;
@@ -305,6 +318,12 @@ a:focus-visible {
   color: #ffffff;
   background: rgb(0 0 0 / 78%);
   font-size: 16px;
+}
+
+.tile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .tile-label button,
@@ -322,6 +341,22 @@ a:focus-visible {
 .tile-label button:hover,
 .exit-focus:hover {
   background: rgb(255 255 255 / 16%);
+}
+
+.share-tile:fullscreen .tile-label {
+  right: 24px;
+  bottom: 24px;
+  left: 24px;
+  transition: opacity 160ms ease;
+}
+
+.share-tile.controls-hidden {
+  cursor: none;
+}
+
+.share-tile.controls-hidden .tile-label {
+  pointer-events: none;
+  opacity: 0;
 }
 
 .exit-focus {

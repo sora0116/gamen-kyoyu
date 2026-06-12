@@ -156,7 +156,15 @@ function Room({ token }: { token: string }) {
             <div className="empty-state"><div className="screen-icon" aria-hidden="true" /><h2>共有中の画面はありません</h2></div>
           ) : (
             <div className="share-grid">
-              {visibleShares.map((share) => <ShareVideo key={share.producerId} share={share} focused={focused === share.producerId} onFocus={chooseFocus} />)}
+              {visibleShares.map((share) => (
+                <ShareVideo
+                  key={share.producerId}
+                  share={share}
+                  focused={focused === share.producerId}
+                  onFocus={chooseFocus}
+                  onError={setError}
+                />
+              ))}
             </div>
           )}
           {focused && <button className="exit-focus" onClick={() => chooseFocus(null)}>一覧に戻る</button>}
@@ -172,15 +180,90 @@ function Room({ token }: { token: string }) {
   );
 }
 
-function ShareVideo({ share, focused, onFocus }: { share: RemoteShare; focused: boolean; onFocus: (id: string | null) => void }) {
-  const ref = useRef<HTMLVideoElement>(null);
+function ShareVideo({
+  share,
+  focused,
+  onFocus,
+  onError,
+}: {
+  share: RemoteShare;
+  focused: boolean;
+  onFocus: (id: string | null) => void;
+  onError: (message: string) => void;
+}) {
+  const tileRef = useRef<HTMLElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const controlsTimerRef = useRef<number | undefined>(undefined);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
+
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = share.stream;
+    if (videoRef.current) videoRef.current.srcObject = share.stream;
   }, [share.stream]);
+
+  useEffect(() => {
+    const updateFullscreen = () => {
+      const active = document.fullscreenElement === tileRef.current;
+      setFullscreen(active);
+      setControlsVisible(true);
+      if (!active && controlsTimerRef.current !== undefined) {
+        window.clearTimeout(controlsTimerRef.current);
+        controlsTimerRef.current = undefined;
+      }
+    };
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", updateFullscreen);
+      if (controlsTimerRef.current !== undefined) window.clearTimeout(controlsTimerRef.current);
+    };
+  }, []);
+
+  const showControlsTemporarily = () => {
+    setControlsVisible(true);
+    if (controlsTimerRef.current !== undefined) window.clearTimeout(controlsTimerRef.current);
+    controlsTimerRef.current = window.setTimeout(() => {
+      setControlsVisible(false);
+      controlsTimerRef.current = undefined;
+    }, 1800);
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement === tileRef.current) {
+        await document.exitFullscreen();
+      } else {
+        if (!tileRef.current?.requestFullscreen) {
+          throw new Error("このブラウザでは全画面表示を利用できません。");
+        }
+        await tileRef.current.requestFullscreen();
+      }
+    } catch (reason) {
+      onError(reason instanceof Error ? reason.message : "全画面表示を開始できませんでした。");
+    }
+  };
+
   return (
-    <article className="share-tile" onDoubleClick={() => onFocus(focused ? null : share.producerId)}>
-      <video ref={ref} autoPlay playsInline />
-      <div className="tile-label"><span>{share.displayName}</span><button onClick={() => onFocus(focused ? null : share.producerId)}>{focused ? "縮小" : "拡大"}</button></div>
+    <article
+      ref={tileRef}
+      className={`share-tile ${!controlsVisible ? "controls-hidden" : ""}`}
+      onMouseMove={showControlsTemporarily}
+      onMouseEnter={showControlsTemporarily}
+      onMouseLeave={() => setControlsVisible(false)}
+      onPointerDown={showControlsTemporarily}
+      onKeyDown={showControlsTemporarily}
+    >
+      <video ref={videoRef} autoPlay playsInline />
+      <div className="tile-label">
+        <span>{share.displayName}</span>
+        <div className="tile-actions">
+          <button type="button" onClick={() => onFocus(focused ? null : share.producerId)}>
+            {focused ? "縮小" : "拡大"}
+          </button>
+          <button type="button" onClick={() => void toggleFullscreen()}>
+            {fullscreen ? "全画面を終了" : "全画面"}
+          </button>
+        </div>
+      </div>
     </article>
   );
 }
