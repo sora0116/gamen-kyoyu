@@ -201,7 +201,7 @@ a:focus-visible {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
 }
 
 .count {
@@ -210,10 +210,81 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.header-toggle {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--neutral-600);
+  border-radius: 4px;
+  padding: 0;
+  color: var(--neutral-900);
+  background: #ffffff;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.header-toggle:hover,
+.header-restore:hover {
+  background: var(--neutral-50);
+}
+
+.header-restore-zone {
+  position: fixed;
+  z-index: 4;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 96px;
+  height: 56px;
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+}
+
+.header-restore {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--neutral-600);
+  border-radius: 4px;
+  padding: 0;
+  color: var(--neutral-900);
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  font-size: 24px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.header-restore-zone:hover .header-restore,
+.header-restore-zone:focus-within .header-restore {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
 .room-body {
   height: calc(100vh - 80px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
+  transition: grid-template-columns 160ms ease;
+}
+
+.header-collapsed .room-body {
+  height: 100vh;
+}
+
+.header-collapsed .toast {
+  top: 56px;
+}
+
+.room-body.participants-collapsed {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .stage {
@@ -263,6 +334,27 @@ a:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-content: center;
+}
+
+.share-grid.share-count-1 {
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.share-grid.share-count-1 .share-tile {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.share-grid.share-count-2 {
+  height: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.share-grid.share-count-2 .share-tile {
+  align-self: center;
+  max-height: 100%;
 }
 
 .focused .share-grid {
@@ -375,12 +467,13 @@ aside {
 .aside-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   padding: 24px 20px 16px;
   border-bottom: 1px solid var(--neutral-200);
 }
 
 .aside-title h2 {
+  flex: 1;
   margin: 0;
   font-size: 18px;
   line-height: 1.5;
@@ -389,6 +482,69 @@ aside {
 .aside-title span {
   color: var(--neutral-600);
   font-size: 16px;
+}
+
+.participants-toggle {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--neutral-600);
+  border-radius: 4px;
+  padding: 0;
+  color: var(--neutral-900);
+  background: #ffffff;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.participants-toggle:hover {
+  background: var(--neutral-50);
+}
+
+.participants-restore-zone {
+  position: fixed;
+  z-index: 4;
+  top: 50%;
+  right: 0;
+  width: 56px;
+  height: 96px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+}
+
+.participants-restore {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--neutral-600);
+  border-radius: 4px;
+  padding: 0;
+  color: var(--neutral-900);
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  font-size: 24px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(8px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.participants-restore-zone:hover .participants-restore,
+.participants-restore-zone:focus-within .participants-restore {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.participants-restore:hover {
+  background: var(--neutral-50);
 }
 
 aside ul {
@@ -494,6 +650,11 @@ aside li {
 
   .header-actions {
     gap: 12px;
+  }
+
+  .header-toggle {
+    width: 36px;
+    height: 36px;
   }
 
   .count {

@@ -49,6 +49,8 @@ function Room({ token }: { token: string }) {
   const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [participantsOpen, setParticipantsOpen] = useState(true);
+  const [headerOpen, setHeaderOpen] = useState(true);
   const clientRef = useRef<RoomClient | undefined>(undefined);
 
   useEffect(() => {
@@ -139,23 +141,46 @@ function Room({ token }: { token: string }) {
   }
 
   return (
-    <main className="room">
-      <header className="room-header">
-        <h1>画面共有</h1>
-        <div className="header-actions">
-          <span className="count">参加者 {snapshot.participants.length}人</span>
-          <button className={sharing ? "danger" : "primary"} onClick={() => void toggleShare()} disabled={busy || (!sharing && snapshot.shares.length >= LIMITS.maxScreenShares)}>
-            {sharing ? "共有を停止" : "画面を共有"}
+    <main className={`room ${headerOpen ? "" : "header-collapsed"}`}>
+      {headerOpen ? (
+        <header className="room-header">
+          <h1>画面共有</h1>
+          <div className="header-actions">
+            <span className="count">参加者 {snapshot.participants.length}人</span>
+            <button className={sharing ? "danger" : "primary"} onClick={() => void toggleShare()} disabled={busy || (!sharing && snapshot.shares.length >= LIMITS.maxScreenShares)}>
+              {sharing ? "共有を停止" : "画面を共有"}
+            </button>
+            <button
+              type="button"
+              className="header-toggle"
+              aria-label="タイトルバーを隠す"
+              title="タイトルバーを隠す"
+              onClick={() => setHeaderOpen(false)}
+            >
+              <span aria-hidden="true">⌃</span>
+            </button>
+          </div>
+        </header>
+      ) : (
+        <div className="header-restore-zone">
+          <button
+            type="button"
+            className="header-restore"
+            aria-label="タイトルバーを表示"
+            title="タイトルバーを表示"
+            onClick={() => setHeaderOpen(true)}
+          >
+            <span aria-hidden="true">⌄</span>
           </button>
         </div>
-      </header>
+      )}
       {error && <div className="toast" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="通知を閉じる">閉じる</button></div>}
-      <div className="room-body">
+      <div className={`room-body ${participantsOpen ? "" : "participants-collapsed"}`}>
         <section className={`stage ${focused ? "focused" : ""}`}>
           {visibleShares.length === 0 ? (
             <div className="empty-state"><div className="screen-icon" aria-hidden="true" /><h2>共有中の画面はありません</h2></div>
           ) : (
-            <div className="share-grid">
+            <div className={`share-grid share-count-${visibleShares.length}`}>
               {visibleShares.map((share) => (
                 <ShareVideo
                   key={share.producerId}
@@ -169,12 +194,40 @@ function Room({ token }: { token: string }) {
           )}
           {focused && <button className="exit-focus" onClick={() => chooseFocus(null)}>一覧に戻る</button>}
         </section>
-        <aside>
-          <div className="aside-title"><h2>参加者</h2><span>{snapshot.participants.length}</span></div>
-          <ul>{snapshot.participants.map((participant) => (
-            <li key={participant.id}><span className="avatar">{participant.displayName.slice(0, 1).toUpperCase()}</span><span className="participant-name">{participant.displayName}</span>{participant.isSharing && <span className="live-dot">共有中</span>}</li>
-          ))}</ul>
-        </aside>
+        {participantsOpen ? (
+          <aside aria-label="参加者">
+            <div className="aside-title">
+              <h2>参加者</h2>
+              <span>{snapshot.participants.length}</span>
+              <button
+                type="button"
+                className="participants-toggle"
+                aria-expanded="true"
+                aria-label="参加者を閉じる"
+                title="参加者を閉じる"
+                onClick={() => setParticipantsOpen(false)}
+              >
+                <span aria-hidden="true">›</span>
+              </button>
+            </div>
+            <ul>{snapshot.participants.map((participant) => (
+              <li key={participant.id}><span className="avatar">{participant.displayName.slice(0, 1).toUpperCase()}</span><span className="participant-name">{participant.displayName}</span>{participant.isSharing && <span className="live-dot">共有中</span>}</li>
+            ))}</ul>
+          </aside>
+        ) : (
+          <div className="participants-restore-zone">
+            <button
+              type="button"
+              className="participants-restore"
+              aria-expanded="false"
+              aria-label="参加者を表示"
+              title="参加者を表示"
+              onClick={() => setParticipantsOpen(true)}
+            >
+              <span aria-hidden="true">‹</span>
+            </button>
+          </div>
+        )}
       </div>
     </main>
   );
